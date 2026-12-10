@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 
 	"helpdesk-ai/internal/auth"
+	"helpdesk-ai/internal/models"
 	"helpdesk-ai/internal/store"
 )
 
@@ -45,6 +46,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/users", s.adminOnly(s.handleListUsers))
 	mux.HandleFunc("PATCH /admin/users/{id}/role", s.adminOnly(s.handleSetRole))
 
+	// Tickets and conversation (milestone 2)
+	mux.HandleFunc("POST /tickets", s.requireRole(s.handleCreateTicket, models.RoleCustomer))
+	mux.HandleFunc("GET /tickets", s.authenticated(s.handleListTickets))
+	mux.HandleFunc("GET /tickets/{id}", s.authenticated(s.handleGetTicket))
+	mux.HandleFunc("POST /tickets/{id}/messages", s.authenticated(s.handleAddMessage))
+	mux.HandleFunc("PATCH /tickets/{id}", s.staffOnly(s.handlePatchTicket))
+
 	// Anything else gets the standard JSON 404.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w, r, "route") })
 
@@ -53,3 +61,6 @@ func (s *Server) Handler() http.Handler {
 	h = requestID(h)
 	return h
 }
+
+// afterTicketCreated is the hook where background work is started.
+func (s *Server) afterTicketCreated(t models.Ticket) {}

@@ -41,11 +41,11 @@ type Config struct {
 	TriageTimeout    time.Duration
 	TriageSweepEvery time.Duration
 
-	CORSOrigins   []string
-	RateLimitRPS  float64
+	CORSOrigins    []string
+	RateLimitRPS   float64
 	RateLimitBurst int
-	AuthRateRPM   int // requests per minute per IP on /auth/*
-	TrustProxy    bool
+	AuthRateRPM    int // requests per minute per IP on /auth/*
+	TrustProxy     bool
 
 	ShutdownTimeout time.Duration
 }

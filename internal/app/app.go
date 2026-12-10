@@ -47,6 +47,12 @@ func Run(ctx context.Context, cfg config.Config, log *zap.Logger) error {
 		Store:  st,
 		Tokens: auth.NewManager(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL),
 		Logger: log,
+
+		CORSOrigins:    cfg.CORSOrigins,
+		RateLimitRPS:   cfg.RateLimitRPS,
+		RateLimitBurst: cfg.RateLimitBurst,
+		AuthPerMinute:  cfg.AuthRateRPM,
+		TrustProxy:     cfg.TrustProxy,
 	}
 	if cfg.TriageEnabled {
 		pool = NewPool(cfg, st, log)

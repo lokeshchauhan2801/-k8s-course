@@ -1,0 +1,106 @@
+# docker compose up --build
+#
+# Starts Postgres and Ollama, pulls the model once (ollama-pull), then the API.
+# The first start downloads the model (~4.9 GB for llama3.1:8b).
+# Values come from .env when present (copy .env.example), else the defaults below.
+name: helpdesk-ai
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: helpdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helpdesk}
+      POSTGRES_DB: helpdesk
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432" # host 5433 avoids clashing with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U helpdesk -d helpdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # Uncomment to use an NVIDIA GPU:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # One-shot job: pull the model into the ollama volume (instant after the first time).
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-llama3.1:8b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://helpdesk:${POSTGRES_PASSWORD:-helpdesk}@postgres:5432/helpdesk?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-change-me-please-this-is-a-demo-secret-0123456789}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@helpdesk.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin12345!}
+      # Inside Compose the model is reached by service name, never localhost.
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-llama3.1:8b}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  # Test runner with the race detector (needs cgo, so the full Go image):
+  #   docker compose --profile test run --rm test
+  test:
+    profiles: ["test"]
+    image: golang:1.25
+    working_dir: /src
+    volumes:
+      - .:/src
+      - gocache:/root/.cache/go-build
+      - gomod:/go/pkg/mod
+    environment:
+      CGO_ENABLED: "1"
+      GOTOOLCHAIN: local
+      TEST_DATABASE_URL: postgres://helpdesk:${POSTGRES_PASSWORD:-helpdesk}@postgres:5432/helpdesk?sslmode=disable
+    command: ["go", "test", "-race", "-cover", "./..."]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  ollama:
+  gocache:
+  gomod:

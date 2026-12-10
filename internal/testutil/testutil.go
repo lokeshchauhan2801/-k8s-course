@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,20 @@ import (
 // NewDB returns a pool whose search_path points at a fresh, migrated schema.
 // The schema is dropped when the test finishes.
 func NewDB(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := newDB(t)
+	return pool
+}
+
+// NewDatabaseURL is like NewDB but returns a connection string whose
+// search_path selects the fresh schema, for code that opens its own pool.
+func NewDatabaseURL(t testing.TB) string {
+	t.Helper()
+	_, url := newDB(t)
+	return url
+}
+
+func newDB(t testing.TB) (*pgxpool.Pool, string) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -57,5 +72,9 @@ func NewDB(t testing.TB) *pgxpool.Pool {
 		_, _ = admin.Exec(ctx, `DROP SCHEMA `+schema+` CASCADE`)
 		admin.Close()
 	})
-	return pool
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	return pool, url + sep + "search_path=" + schema
 }

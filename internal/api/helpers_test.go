@@ -138,3 +138,7 @@ func (e *env) staff(name string) (string, models.User) {
 	u.Role = models.RoleStaff
 	return tok, u
 }
+
+func jsonDecode(res *http.Response, v any) error {
+	return json.NewDecoder(res.Body).Decode(v)
+}

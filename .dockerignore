@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+bin/
+dist/
+*.out
+coverage.*
+postman/
+docs/
+*.md

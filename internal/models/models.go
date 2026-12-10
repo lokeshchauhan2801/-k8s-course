@@ -23,3 +23,17 @@ type User struct {
 
 // IsStaff reports whether the user works the queue (staff or admin).
 func (u User) IsStaff() bool { return u.Role == RoleStaff || u.Role == RoleAdmin }
+
+// KBArticle is a knowledge-base article. Snippet and Rank are filled in by
+// search results only.
+type KBArticle struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	Body      string    `json:"body,omitempty"`
+	Tags      []string  `json:"tags"`
+	AuthorID  *int64    `json:"author_id,omitempty"`
+	Snippet   string    `json:"snippet,omitempty"`
+	Rank      float32   `json:"rank,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

@@ -53,6 +53,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /tickets/{id}/messages", s.authenticated(s.handleAddMessage))
 	mux.HandleFunc("PATCH /tickets/{id}", s.staffOnly(s.handlePatchTicket))
 
+	// Knowledge base (milestone 3): everyone signed in can read, staff write.
+	mux.HandleFunc("GET /kb", s.authenticated(s.handleListKB))
+	mux.HandleFunc("GET /kb/{id}", s.authenticated(s.handleGetKB))
+	mux.HandleFunc("POST /kb", s.staffOnly(s.handleCreateKB))
+	mux.HandleFunc("PUT /kb/{id}", s.staffOnly(s.handleUpdateKB))
+	mux.HandleFunc("DELETE /kb/{id}", s.staffOnly(s.handleDeleteKB))
+
 	// Anything else gets the standard JSON 404.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w, r, "route") })
 

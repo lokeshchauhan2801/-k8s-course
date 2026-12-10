@@ -242,3 +242,27 @@ func (s *Store) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (mode
 	})
 	return t, err
 }
+
+// TicketConversation returns the subject and the public conversation as
+// plain text — the input for AI triage. Internal notes are never included.
+func (s *Store) TicketConversation(ctx context.Context, ticketID int64) (string, string, error) {
+	t, err := s.TicketByID(ctx, ticketID)
+	if err != nil {
+		return "", "", err
+	}
+	msgs, err := s.ListMessages(ctx, ticketID, false)
+	if err != nil {
+		return "", "", err
+	}
+	var b strings.Builder
+	for i, m := range msgs {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		if len(msgs) > 1 {
+			fmt.Fprintf(&b, "[%s]\n", m.AuthorRole)
+		}
+		b.WriteString(m.Body)
+	}
+	return t.Subject, b.String(), nil
+}

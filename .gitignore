@@ -1,0 +1,16 @@
+# binaries and build output
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# local env
+.env
+.env.local
+
+# editors
+.idea/
+.vscode/
+.DS_Store

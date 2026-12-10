@@ -15,13 +15,20 @@ import (
 type Server struct {
 	store  *store.Store
 	tokens *auth.Manager
+	triage Enqueuer
 	log    *zap.Logger
+}
+
+// Enqueuer schedules background triage (implemented by *worker.Pool).
+type Enqueuer interface {
+	Enqueue(ticketID int64) bool
 }
 
 // Options configures a Server.
 type Options struct {
 	Store  *store.Store
 	Tokens *auth.Manager
+	Triage Enqueuer // optional; nil disables background triage
 	Logger *zap.Logger
 }
 
@@ -30,7 +37,7 @@ func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = zap.NewNop()
 	}
-	return &Server{store: o.Store, tokens: o.Tokens, log: o.Logger}
+	return &Server{store: o.Store, tokens: o.Tokens, triage: o.Triage, log: o.Logger}
 }
 
 // Handler returns the full HTTP handler with middleware applied.
@@ -60,6 +67,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /kb/{id}", s.staffOnly(s.handleUpdateKB))
 	mux.HandleFunc("DELETE /kb/{id}", s.staffOnly(s.handleDeleteKB))
 
+	// AI drafts and review (milestone 4)
+	mux.HandleFunc("GET /drafts", s.staffOnly(s.handleListDrafts))
+	mux.HandleFunc("GET /drafts/{id}", s.staffOnly(s.handleGetDraft))
+	mux.HandleFunc("POST /drafts/{id}/approve", s.staffOnly(s.handleApproveDraft))
+	mux.HandleFunc("POST /drafts/{id}/reject", s.staffOnly(s.handleRejectDraft))
+	mux.HandleFunc("GET /tickets/{id}/drafts", s.staffOnly(s.handleTicketDrafts))
+	mux.HandleFunc("POST /tickets/{id}/triage", s.staffOnly(s.handleRerunTriage))
+	mux.HandleFunc("GET /admin/stats", s.adminOnly(s.handleStats))
+
 	// Anything else gets the standard JSON 404.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { notFound(w, r, "route") })
 
@@ -69,5 +85,10 @@ func (s *Server) Handler() http.Handler {
 	return h
 }
 
-// afterTicketCreated is the hook where background work is started.
-func (s *Server) afterTicketCreated(t models.Ticket) {}
+// afterTicketCreated hands the new ticket to the triage pool. Enqueue never
+// blocks; if it fails the ticket stays pending and the sweeper retries.
+func (s *Server) afterTicketCreated(t models.Ticket) {
+	if s.triage != nil {
+		s.triage.Enqueue(t.ID)
+	}
+}

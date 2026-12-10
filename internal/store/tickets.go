@@ -12,12 +12,12 @@ import (
 )
 
 const ticketCols = `t.id, t.customer_id, t.assignee_id, t.subject, t.status, t.priority, t.category,
-	t.created_at, t.updated_at`
+	t.created_at, t.updated_at, t.triage_status, t.triage_error, t.triage_attempts`
 
 func scanTicket(r rowScanner) (models.Ticket, error) {
 	var t models.Ticket
 	err := r.Scan(&t.ID, &t.CustomerID, &t.AssigneeID, &t.Subject, &t.Status, &t.Priority, &t.Category,
-		&t.CreatedAt, &t.UpdatedAt)
+		&t.CreatedAt, &t.UpdatedAt, &t.TriageStatus, &t.TriageError, &t.TriageAttempts)
 	return t, notFound(err)
 }
 

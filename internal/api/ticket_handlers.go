@@ -45,7 +45,7 @@ func (s *Server) handleCreateTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.afterTicketCreated(t)
-	writeJSON(w, http.StatusCreated, ticketDetail{Ticket: t, Messages: []models.Message{m}})
+	writeJSON(w, http.StatusCreated, ticketDetail{Ticket: t.ForViewer(u), Messages: []models.Message{m}})
 }
 
 // GET /tickets — customers see their own tickets (newest first); staff see
@@ -94,6 +94,9 @@ func (s *Server) handleListTickets(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	for i := range tickets {
+		tickets[i] = tickets[i].ForViewer(u)
+	}
 	writeJSON(w, http.StatusOK, pageResponse[models.Ticket]{Items: tickets, Page: p.Page, PageSize: p.Size, Total: total})
 }
 
@@ -124,12 +127,13 @@ func (s *Server) handleGetTicket(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	msgs, err := s.store.ListMessages(r.Context(), t.ID, userFrom(r.Context()).IsStaff())
+	u := userFrom(r.Context())
+	msgs, err := s.store.ListMessages(r.Context(), t.ID, u.IsStaff())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ticketDetail{Ticket: t, Messages: msgs})
+	writeJSON(w, http.StatusOK, ticketDetail{Ticket: t.ForViewer(u), Messages: msgs})
 }
 
 type messageRequest struct {
@@ -170,7 +174,7 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, r, err, "ticket")
 		return
 	}
-	writeJSON(w, http.StatusCreated, messageResponse{Message: m, Ticket: t})
+	writeJSON(w, http.StatusCreated, messageResponse{Message: m, Ticket: t.ForViewer(u)})
 }
 
 type patchTicketRequest struct {

@@ -11,11 +11,14 @@ import (
 
 	"go.uber.org/zap"
 
+	"helpdesk-ai/internal/ai"
 	"helpdesk-ai/internal/api"
 	"helpdesk-ai/internal/auth"
 	"helpdesk-ai/internal/config"
 	"helpdesk-ai/internal/db"
 	"helpdesk-ai/internal/store"
+	"helpdesk-ai/internal/triage"
+	"helpdesk-ai/internal/worker"
 )
 
 // Run starts the API and blocks until ctx is cancelled, then shuts down.
@@ -23,25 +26,41 @@ func Run(ctx context.Context, cfg config.Config, log *zap.Logger) error {
 	startCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	pool, err := db.Open(startCtx, cfg.DatabaseURL, nil)
+	dbPool, err := db.Open(startCtx, cfg.DatabaseURL, nil)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	if err := db.Migrate(startCtx, pool); err != nil {
+	defer dbPool.Close()
+	if err := db.Migrate(startCtx, dbPool); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	st := store.New(pool)
+	st := store.New(dbPool)
 
 	if err := SeedAdmin(startCtx, st, cfg, log); err != nil {
 		return err
 	}
 
-	srv := api.New(api.Options{
+	// Background triage: the pool starts before the HTTP server so new
+	// tickets can be enqueued, and Resume picks up work left from a restart.
+	var pool *worker.Pool
+	opts := api.Options{
 		Store:  st,
 		Tokens: auth.NewManager(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL),
 		Logger: log,
-	})
+	}
+	if cfg.TriageEnabled {
+		pool = NewPool(cfg, st, log)
+		pool.Start()
+		n, err := pool.Resume(startCtx)
+		if err != nil {
+			return fmt.Errorf("resume triage: %w", err)
+		}
+		log.Info("triage resumed", zap.Int("enqueued", n))
+		opts.Triage = pool
+	} else {
+		log.Warn("TRIAGE_ENABLED=false; tickets will stay pending")
+	}
+	srv := api.New(opts)
 	httpSrv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           srv.Handler(),
@@ -62,6 +81,9 @@ func Run(ctx context.Context, cfg config.Config, log *zap.Logger) error {
 
 	select {
 	case err := <-errCh:
+		if pool != nil {
+			_ = pool.Stop(context.Background())
+		}
 		return err
 	case <-ctx.Done():
 	}
@@ -69,8 +91,15 @@ func Run(ctx context.Context, cfg config.Config, log *zap.Logger) error {
 	log.Info("shutting down")
 	shutCtx, cancelShut := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancelShut()
+	// Order matters: stop accepting requests first (no new enqueues), then
+	// stop the pool (running jobs go back to pending), then close the DB.
 	if err := httpSrv.Shutdown(shutCtx); err != nil {
 		log.Error("http shutdown", zap.Error(err))
+	}
+	if pool != nil {
+		if err := pool.Stop(shutCtx); err != nil {
+			log.Error("triage pool shutdown", zap.Error(err))
+		}
 	}
 	log.Info("shutdown complete")
 	return nil
@@ -94,4 +123,25 @@ func SeedAdmin(ctx context.Context, st *store.Store, cfg config.Config, log *zap
 		log.Info("admin account created", zap.String("email", u.Email))
 	}
 	return nil
+}
+
+// NewTriager builds the triage agent from config.
+func NewTriager(cfg config.Config, st *store.Store, log *zap.Logger) *triage.Triager {
+	return &triage.Triager{
+		LLM:      ai.NewClient(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMTimeout),
+		KB:       st,
+		Model:    cfg.LLMModel,
+		MaxSteps: cfg.AgentMaxSteps,
+		Log:      log,
+	}
+}
+
+// NewPool builds the background triage worker pool from config.
+func NewPool(cfg config.Config, st *store.Store, log *zap.Logger) *worker.Pool {
+	return worker.New(st, NewTriager(cfg, st, log), worker.Options{
+		Workers:    cfg.TriageWorkers,
+		QueueSize:  cfg.TriageQueueSize,
+		JobTimeout: cfg.TriageTimeout,
+		SweepEvery: cfg.TriageSweepEvery,
+	}, log.Named("triage"))
 }

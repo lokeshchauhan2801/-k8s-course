@@ -99,6 +99,55 @@ type Ticket struct {
 	Category   string    `json:"category"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+
+	// AI triage state; shown to staff only.
+	TriageStatus   string  `json:"triage_status,omitempty"`
+	TriageError    *string `json:"triage_error,omitempty"`
+	TriageAttempts int     `json:"triage_attempts,omitempty"`
+}
+
+// Triage states.
+const (
+	TriagePending = "pending"
+	TriageRunning = "running"
+	TriageDone    = "done"
+	TriageFailed  = "failed"
+)
+
+// ForViewer hides staff-only fields from customers.
+func (t Ticket) ForViewer(u User) Ticket {
+	if !u.IsStaff() {
+		t.TriageStatus, t.TriageError, t.TriageAttempts = "", nil, 0
+	}
+	return t
+}
+
+// Draft statuses.
+const (
+	DraftPending    = "pending"
+	DraftApproved   = "approved"
+	DraftRejected   = "rejected"
+	DraftSuperseded = "superseded"
+)
+
+// AIDraft is a reply written by the triage agent. It is never shown to the
+// customer; staff approve (optionally editing) or reject it.
+type AIDraft struct {
+	ID           int64      `json:"id"`
+	TicketID     int64      `json:"ticket_id"`
+	Body         string     `json:"body"`
+	Summary      string     `json:"summary"`
+	Category     string     `json:"category"`
+	Priority     string     `json:"priority"`
+	KBArticleIDs []int64    `json:"kb_article_ids"`
+	Model        string     `json:"model"`
+	Steps        int        `json:"steps"`
+	Status       string     `json:"status"`
+	ReviewerID   *int64     `json:"reviewer_id"`
+	ReviewNote   *string    `json:"review_note"`
+	MessageID    *int64     `json:"message_id"`
+	ReviewedAt   *time.Time `json:"reviewed_at"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 // Message is one entry in a ticket's conversation. Internal notes are only

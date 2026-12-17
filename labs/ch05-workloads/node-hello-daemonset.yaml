@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-hello
+  namespace: vote-app
+  labels:
+    app: node-hello
+    app.kubernetes.io/part-of: voting-app
+spec:
+  selector:
+    matchLabels:
+      app: node-hello
+  template:
+    metadata:
+      labels:
+        app: node-hello
+        app.kubernetes.io/part-of: voting-app
+    spec:
+      # Lets the Pod run on the tainted control-plane node too.
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: node-hello
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do echo hello from $NODE_NAME; sleep 30; done"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi

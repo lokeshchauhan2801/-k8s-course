@@ -1,0 +1,55 @@
+# Teaches the API server a new kind, Poll. On its own it only stores and validates objects:
+# nothing happens for a Poll until a controller watches for it (design in SUBMISSION.md).
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: polls.voting.example.com
+spec:
+  group: voting.example.com
+  scope: Namespaced
+  names:
+    kind: Poll
+    plural: polls
+    singular: poll
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Option A, type: string, jsonPath: .spec.optionA}
+        - {name: Option B, type: string, jsonPath: .spec.optionB}
+        - {name: Replicas, type: integer, jsonPath: .spec.replicas}
+        - {name: Ready, type: string, jsonPath: '.status.conditions[?(@.type=="Ready")].status'}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [optionA, optionB]
+              properties:
+                optionA: {type: string, minLength: 1}
+                optionB: {type: string, minLength: 1}
+                replicas: {type: integer, minimum: 1, maximum: 10, default: 1}
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer, format: int64}
+                url: {type: string}
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status]
+                    properties:
+                      type: {type: string}
+                      status: {type: string, enum: ["True", "False", "Unknown"]}
+                      reason: {type: string}
+                      message: {type: string}
+                      observedGeneration: {type: integer, format: int64}
+                      lastTransitionTime: {type: string, format: date-time}

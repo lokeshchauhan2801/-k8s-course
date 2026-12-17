@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: podinfo-demo
+images:
+  - name: ghcr.io/stefanprodan/podinfo
+    newTag: 7.0.0
+# The generated name ends in a hash of the contents, so a changed message restarts the Pods.
+configMapGenerator:
+  - name: podinfo-config
+    literals:
+      - PODINFO_UI_MESSAGE=Hello from base

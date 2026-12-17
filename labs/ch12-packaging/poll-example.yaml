@@ -1,0 +1,8 @@
+apiVersion: voting.example.com/v1alpha1
+kind: Poll
+metadata:
+  name: lunch
+  namespace: vote-app
+spec:
+  optionA: Samosa
+  optionB: Vada Pav

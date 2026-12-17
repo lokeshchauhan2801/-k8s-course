@@ -1,0 +1,66 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: vote
+  namespace: vote-app
+  labels:
+    app: vote
+    app.kubernetes.io/part-of: voting-app
+spec:
+  parentRefs:
+    - name: web
+  hostnames:
+    - vote.localtest.me
+  rules:
+    # vote.localtest.me/results goes to the result app, which only knows the path "/".
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /results
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: result
+          port: 80
+    # Testers can always reach the canary by sending "x-canary: true".
+    - matches:
+        - headers:
+            - name: x-canary
+              value: "true"
+      backendRefs:
+        - name: vote-canary
+          port: 80
+    # Everyone else is split by weight.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: vote
+          port: 80
+          weight: 90
+        - name: vote-canary
+          port: 80
+          weight: 10
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: result
+  namespace: vote-app
+  labels:
+    app: result
+    app.kubernetes.io/part-of: voting-app
+spec:
+  parentRefs:
+    - name: web
+  hostnames:
+    - result.localtest.me
+  rules:
+    - backendRefs:
+        - name: result
+          port: 80

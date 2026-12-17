@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vote-canary
+  namespace: vote-app
+  labels:
+    app: vote-canary
+    app.kubernetes.io/part-of: voting-app
+  annotations:
+    kubernetes.io/change-cause: "vote:after - canary"
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: vote-canary
+  template:
+    metadata:
+      labels:
+        app: vote-canary
+        app.kubernetes.io/part-of: voting-app
+    spec:
+      containers:
+        - name: vote
+          image: dockersamples/examplevotingapp_vote:after
+          envFrom:
+            - configMapRef:
+                name: vote-config
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vote-canary
+  namespace: vote-app
+  labels:
+    app: vote-canary
+    app.kubernetes.io/part-of: voting-app
+spec:
+  type: ClusterIP
+  selector:
+    app: vote-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

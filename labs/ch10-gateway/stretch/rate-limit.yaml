@@ -1,0 +1,21 @@
+# Each Envoy Pod allows 10 requests per minute for the vote HTTPRoute, then answers 429.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: vote-rate-limit
+  namespace: vote-app
+  labels:
+    app: vote
+    app.kubernetes.io/part-of: voting-app
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: vote
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 10
+            unit: Minute

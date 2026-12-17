@@ -19,3 +19,7 @@ coverage.*
 *secret*.yaml
 *secret*.yml
 !*secret*.example.yaml
+
+# TLS private keys
+*.key
+*.pem

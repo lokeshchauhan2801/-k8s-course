@@ -1,0 +1,62 @@
+# Which controller implements Gateways of this class.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+# Gives the Envoy proxy a ClusterIP Service instead of the default LoadBalancer, which never gets
+# an address on a local cluster. Reach it with port-forward.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: web-proxy
+  namespace: vote-app
+  labels:
+    app: web
+    app.kubernetes.io/part-of: voting-app
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: web
+  namespace: vote-app
+  labels:
+    app: web
+    app.kubernetes.io/part-of: voting-app
+  annotations:
+    # cert-manager creates and renews the Secret named in the https listener.
+    cert-manager.io/cluster-issuer: selfsigned
+spec:
+  gatewayClassName: eg
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: web-proxy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.localtest.me"
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.localtest.me"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: web-tls
+      allowedRoutes:
+        namespaces:
+          from: Same

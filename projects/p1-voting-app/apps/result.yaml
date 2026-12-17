@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: result
+  namespace: vote-app
+  labels:
+    app: result
+    app.kubernetes.io/part-of: voting-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: result
+  template:
+    metadata:
+      labels:
+        app: result
+        app.kubernetes.io/part-of: voting-app
+    spec:
+      containers:
+        - name: result
+          image: dockersamples/examplevotingapp_result:before
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: result
+  namespace: vote-app
+  labels:
+    app: result
+    app.kubernetes.io/part-of: voting-app
+spec:
+  type: NodePort
+  selector:
+    app: result
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30081

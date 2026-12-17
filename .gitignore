@@ -14,3 +14,8 @@ coverage.*
 .idea/
 .vscode/
 .DS_Store
+
+# real Kubernetes Secret manifests (only *.example.yaml may be committed)
+*secret*.yaml
+*secret*.yml
+!*secret*.example.yaml

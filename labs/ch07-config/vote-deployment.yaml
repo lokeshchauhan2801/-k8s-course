@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vote
+  namespace: vote-app
+  labels:
+    app: vote
+    app.kubernetes.io/part-of: voting-app
+  annotations:
+    kubernetes.io/change-cause: "read poll options from vote-config"
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: vote
+  template:
+    metadata:
+      annotations:
+        # Updated by apply-config.sh
+        checksum/config: "ddd7316533cb9f98f9965f62442fa2c5bf9fa7a6472ca62989a2fe74dd615a03"
+      labels:
+        app: vote
+        app.kubernetes.io/part-of: voting-app
+    spec:
+      containers:
+        - name: vote
+          image: dockersamples/examplevotingapp_vote:before
+          envFrom:
+            - configMapRef:
+                name: vote-config
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

@@ -1,0 +1,15 @@
+# Example only. The real file lives on the control-plane node and must never be committed.
+# Generate a key with: head -c 32 /dev/urandom | base64
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources:
+      - secrets
+    providers:
+      # The first provider encrypts new writes.
+      - aescbc:
+          keys:
+            - name: key1
+              secret: REPLACE_ME
+      # identity lets the API server still read Secrets stored before encryption was enabled.
+      - identity: {}
